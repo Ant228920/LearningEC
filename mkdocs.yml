@@ -1,0 +1,87 @@
+site_name: Currency Converter — база знань
+site_url: https://ant228920.github.io/LearningEC/
+repo_url: https://github.com/Ant228920/LearningEC
+edit_uri: edit/dev/docs/
+dev_addr: 127.0.0.1:8001
+
+theme:
+  name: material
+  language: uk
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+
+# Рівень 1 піраміди — README.md у корені; головна сторінка веде до рівнів 2–4.
+nav:
+  - Головна: index.md
+  - "2. Developer Docs":
+      - CONTRIBUTING: developer/CONTRIBUTING.md
+      - Локальне середовище: developer/local-setup.md
+      - Стандарти коду: developer/code-standards.md
+      - Регламент підтримки: developer/maintenance.md
+      - Handover: developer/handover.md
+      - Матриця аудиторій (deprecated): developer/audience-matrix.md
+  - "3. API Docs":
+      - Огляд: api/api-overview.md
+      - API Reference: api/reference.md
+      - Перевірка контракту: api/contract-testing.md
+      - Довідник коду: api/python-reference.md
+  - "4. Architecture Docs":
+      - SDD: architecture/sdd.md
+      - ISD: architecture/isd.md
+      - ADR:
+          - Журнал: architecture/adr/adr-index.md
+          - ADR-0001: architecture/adr/0001-nbu-sync-via-cron-into-postgres.md
+          - ADR-0002: architecture/adr/0002-retry-with-static-fallback.md
+          - ADR-0003: architecture/adr/0003-documentation-as-code.md
+          - ADR-0004: architecture/adr/0004-api-first-openapi-contract.md
+
+plugins:
+  - search
+  - mermaid2
+  - git-revision-date-localized:
+      type: date
+      locale: uk
+  - swagger-ui-tag
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [my_fastapi_app]
+          options:
+            show_source: false
+            show_if_no_docstring: true
+            show_root_heading: false
+            heading_level: 3
+
+hooks:
+  - hooks/wikilinks.py
+
+markdown_extensions:
+  - tables
+  - admonition
+  - toc:
+      permalink: true
+      # Якорі як на GitHub: кирилиця зберігається
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:mermaid2.fence_mermaid_custom
+
+# Без цього блоку сторінка поза nav або зламаний якір НЕ валять strict-збірку
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn

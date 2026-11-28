@@ -1,8 +1,15 @@
+---
+owner: Ant228920
+status: published
+review_date: 2027-05-14
+tags: [architecture, api]
+---
+
 # SDD — System Design Document
 
 **Система:** Currency Converter API (`my_fastapi_app/`)
 **Версія документа:** 1.1 · **Дата:** 2026-11-15 · **Власник:** автор репозиторію
-**Пов'язані документи:** [ISD](isd.md) · [ADR-0001](architecture/adr/0001-nbu-sync-via-cron-into-postgres.md) · [ADR-0002](architecture/adr/0002-retry-with-static-fallback.md)
+**Пов'язані документи:** [ISD](isd.md) · [ADR-0001](adr/0001-nbu-sync-via-cron-into-postgres.md) · [ADR-0002](adr/0002-retry-with-static-fallback.md)
 
 ## 1. Призначення та межі системи
 
@@ -50,6 +57,7 @@ flowchart TB
 Кожен компонент перелічує, з ким взаємодіє, і має посилання на опис розгортання в ISD.
 
 ### 3.1 currency_api — контейнер застосунку
+
 Точка входу `main.py` (composition root): створює `FastAPI`, підключає роутери з префіксом `/api/v1`, налаштовує безпечне логування, під час імпорту викликає `Base.metadata.create_all`. Розгортання: [ISD → currency_api](isd.md#currency_api).
 
 | Підкомпонент | Відповідальність | Ключові залежності | Взаємодіє з |
@@ -66,12 +74,15 @@ flowchart TB
 Змінні середовища компонента: [ISD → Змінні середовища](isd.md#змінні-середовища).
 
 ### 3.2 currency_cron — завдання синхронізації
-**C9. NBU Sync Job (`scripts/sync_nbu.py`, `crontab`).** Завантажує курси НБУ, фільтрує некоректні записи й заборонені коди (`RUB`, `BYN`), додає `UAH = 1.0`, записує в базу через C6. Код завершення: `0` успіх, `1` помилка. Рішення: [ADR-0001](architecture/adr/0001-nbu-sync-via-cron-into-postgres.md). Взаємодіє з: C6, C7, API НБУ, C10. Розгортання: [ISD → currency_cron](isd.md#currency_cron).
+
+**C9. NBU Sync Job (`scripts/sync_nbu.py`, `crontab`).** Завантажує курси НБУ, фільтрує некоректні записи й заборонені коди (`RUB`, `BYN`), додає `UAH = 1.0`, записує в базу через C6. Код завершення: `0` успіх, `1` помилка. Рішення: [ADR-0001](adr/0001-nbu-sync-via-cron-into-postgres.md). Взаємодіє з: C6, C7, API НБУ, C10. Розгортання: [ISD → currency_cron](isd.md#currency_cron).
 
 ### 3.3 currency_db — сховище
+
 **C10. PostgreSQL 15 (`postgres:15-alpine`).** Єдине сховище даних. Взаємодіє з: C7 (з `currency_api`), C9 (з `currency_cron`). Розгортання: [ISD → currency_db](isd.md#currency_db).
 
 ### 3.4 Інструменти якості
+
 **C11. Quality tooling.** Pre-commit (gitleaks, radon CC ≤ 10), GitHub Actions «Complexity & Hotspots Audit», SonarQube. Не впливають на роботу API. Розгортання: [ISD → CI/CD-конвейєр](isd.md#4-cicd-конвейєр), [ISD → sonarqube](isd.md#sonarqube).
 
 ## 4. Модель даних
@@ -117,20 +128,11 @@ erDiagram
 
 ## 5. API-контракти
 
-### 5.1 Зовнішні (HTTP, префікс `/api/v1`)
+### 5.1 Зовнішні (HTTP)
 
-| Метод і шлях | Вхід | Відповідь | Коди | Компонент |
-|---|---|---|---|---|
-| `GET /api/v1/tasks/api/convert` | query: `amount` > 0, `from_currency` (3 символи), `to_currency` (3 символи) | `{from_currency, to_currency, amount, converted_amount, cross_rate, system_status}` | 200, 422 | C2 |
-| `GET /api/v1/tasks/api/currencies` | — | масив `[{code, name, symbol, rate}]`, відсортований за `code`; порожній масив, якщо база ще не заповнена | 200 | C2 |
-| `GET /api/v1/users/{user_id}/personal-data` | header `X-User-Id` | `PersonalDataExportResponse` (профіль, активність, згоди) | 200, 403, 404 | C3 |
-| `POST /api/v1/users/{user_id}/anonymize` | header `X-User-Id` | `{status, message, user_id, anonymized_at}`, ідемпотентно | 200, 403, 404, 500 | C3 |
-| `POST /api/v1/users/{user_id}/consents/grant` | header + `{purpose, policy_version}` | `ConsentActionResponse` | 200, 403, 422 | C3 |
-| `POST /api/v1/users/{user_id}/consents/revoke` | header + `{purpose, policy_version}` | `ConsentActionResponse` | 200, 403, 422 | C3 |
-| `POST /api/v1/users/{user_id}/actions/send-marketing` | header + `{campaign_name, message}` | `{status: "ALLOW", action, campaign}` | 200, 403 (Policy Gate DENY) | C3 |
-| `POST /api/v1/auth/test-login-log` | довільний JSON | `{status: "ok"}`, демонстрація маскування логів | 200 | C5 (у `main.py`) |
+Єдине джерело істини для маршрутів, форматів і кодів відповідей — контракт [openapi.yaml](../api/openapi.yaml). Інтерактивна довідка: [API Reference](../api/reference.md). Тут таблицю маршрутів не дублюємо.
 
-Поле `system_status` приймає значення `healthy` або `degraded_fallback`. Права доступу: `user_id` у шляху має збігатися з `X-User-Id`, інакше 403.
+Права доступу: `user_id` у шляху має збігатися з `X-User-Id`, інакше 403.
 
 ### 5.2 Внутрішні та зовнішні інтеграційні контракти
 
@@ -148,9 +150,18 @@ erDiagram
 | # | Спостереження | Наслідок |
 |---|---|---|
 | 1 | Роутер конвертації підключено з префіксом `/tasks` і тегом `Tasks` (`api/api.py`), тож реальний шлях `/api/v1/tasks/api/convert` | Назва шляху не відповідає предметній області (залишок від проєкту `todo/`) |
-| 2 | У `main.py` назва застосунку `"TODO List API"`, опис «управління завданнями» | Swagger показує невірну назву системи |
+| 2 | Було: у `main.py` назва застосунку `"TODO List API"`. Виправлено під час ЛР№11 (назва збігається з контрактом) | Закрито |
 | 3 | `upsert_currencies` викликає `on_conflict_do_update(index_elements=['code'])` без `set_`. На SQLAlchemy 2.x це кидає `ValueError`, а `sync_nbu` перехоплює помилку й повертає код 1 | Таблиця `currencies` не наповнюється, конвертація працює через Upstream або fallback. **Потребує перевірки запуском на реальній БД** |
 | 4 | `X-User-Id` приймається без автентифікації | Будь-хто, хто знає `user_id`, може діяти від його імені (поза межами навчального проєкту, але ризик задекларовано) |
 | 5 | Схема БД створюється `create_all` під час імпорту `main`; міграцій немає | Зміни схеми не версіонуються |
 | 6 | Ендпоінт `/auth/test-login-log` приймає довільні дані та логує їх | Демонстраційний, не для production |
 | 7 | `UPSTREAM_PROVIDER_URL` має значення за замовчуванням `http://localhost:9999/...`, а в `docker-compose.yml` змінну не передано | У контейнері `localhost` вказує на сам контейнер, тож провайдер недоступний, і працює fallback |
+| 8 | `amount=inf` проходить перевірку `gt=0`, але відповідь не серіалізується в JSON | HTTP 500 замість 422 |
+| 9 | `consents/grant` і `consents/revoke` для неіснуючого `user_id` порушують зовнішній ключ | HTTP 500 замість 404 |
+| 10 | Часові позначки з бази віддаються без часового поясу | Клієнт не може однозначно визначити пояс; у контракті це звичайний `string`, а не `date-time` |
+
+Пункти 3, 8, 9 підтверджено запуском на PostgreSQL 2026-11-28.
+
+## Пов'язані нотатки
+
+[[isd|ISD]] · [[0001-nbu-sync-via-cron-into-postgres|ADR-0001]] · [[0002-retry-with-static-fallback|ADR-0002]] · [[api-overview|API Docs]] · [[local-setup|Локальне середовище]]

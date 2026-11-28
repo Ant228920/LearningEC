@@ -1,0 +1,13 @@
+config:
+  default: true
+  MD013: false          # довгі рядки в україномовному тексті й таблицях
+  MD033:
+    allowed_elements: [swagger-ui, br, b, i]
+  MD025:
+    front_matter_title: ""
+  MD036: false          # жирні підзаголовки в незмінюваних ADR
+  MD060: false          # стиль вирівнювання таблиць
+globs:
+  - "README.md"
+  - "CHANGELOG.md"
+  - "docs/**/*.md"

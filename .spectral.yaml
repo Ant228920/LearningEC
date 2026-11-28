@@ -1,0 +1,36 @@
+extends: [[spectral:oas, recommended]]
+rules:
+  operation-has-description:
+    description: Кожна операція має непорожній description
+    given: $.paths[*][get,put,post,delete,patch]
+    then:
+      field: description
+      function: truthy
+    severity: error
+  schema-has-example:
+    description: Кожна схема в components.schemas має example
+    severity: error
+    given: $.components.schemas[*]
+    then:
+      field: example
+      function: defined
+  error-response-uses-error-schema:
+    description: Відповіді 4xx/5xx використовують спільну схему Error
+    severity: error
+    resolved: false
+    given: $.paths[*][*].responses[?(@property.match(/^[45]/))]
+    then:
+      field: $ref
+      function: pattern
+      functionOptions:
+        match: ^#/components/responses/
+  error-component-schema:
+    description: Спільні відповіді помилок посилаються на схему Error
+    severity: error
+    resolved: false
+    given: $.components.responses[*].content[*].schema
+    then:
+      field: $ref
+      function: pattern
+      functionOptions:
+        match: ^#/components/schemas/Error$

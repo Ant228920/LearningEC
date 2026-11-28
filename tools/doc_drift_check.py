@@ -5,10 +5,10 @@
     python tools/doc_drift_check.py
 
 Що перевіряється (правило супроводу «зміна коду = зміна документації»):
-  1. Кожен HTTP-маршрут із коду (декоратори FastAPI) згаданий у docs/sdd.md.
-  2. Кожен сервіс my_fastapi_app/docker-compose.yml має розділ `## <сервіс>` у docs/isd.md.
+  1. Кожен HTTP-маршрут із коду (декоратори FastAPI) описаний у docs/api/openapi.yaml.
+  2. Кожен сервіс my_fastapi_app/docker-compose.yml має розділ `## <сервіс>` у docs/architecture/isd.md.
   3. Залежності запуску (depends_on) у compose збігаються з таблицею
-     «Залежності запуску» в docs/isd.md.
+     «Залежності запуску» в docs/architecture/isd.md.
 
 Код завершення: 0 — розбіжностей немає, 1 — виявлено дрейф документації.
 """
@@ -18,8 +18,8 @@ from pathlib import Path
 
 APP = Path("my_fastapi_app")
 COMPOSE = APP / "docker-compose.yml"
-SDD = Path("docs/sdd.md")
-ISD = Path("docs/isd.md")
+CONTRACT = Path("docs/api/openapi.yaml")
+ISD = Path("docs/architecture/isd.md")
 
 ROUTE_RE = re.compile(r"@\w+\.(get|post|put|patch|delete)\(\s*[\"']([^\"']+)[\"']")
 ROW_RE = re.compile(r"^\|\s*([A-Za-z0-9_-]+)\s*\|\s*(.*?)\s*\|\s*$")
@@ -65,11 +65,11 @@ def isd_dependency_table(isd_text: str, services: set[str]) -> dict[str, set[str
 
 
 def check_routes() -> list[str]:
-    sdd_text = read(SDD)
+    contract_text = read(CONTRACT)
     return [
-        f"маршрут {method} {path} є в коді ({src}), але відсутній у {SDD.as_posix()}"
+        f"маршрут {method} {path} є в коді ({src}), але відсутній у {CONTRACT.as_posix()}"
         for method, path, src in code_routes()
-        if path not in sdd_text
+        if path not in contract_text
     ]
 
 

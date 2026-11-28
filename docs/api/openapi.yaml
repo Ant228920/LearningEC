@@ -1,0 +1,460 @@
+openapi: 3.0.3
+info:
+  title: Currency Converter API
+  version: 1.0.0
+  description: >-
+    Конвертація валют за крос-курсом і модуль приватності (GDPR).
+    Контракт описує фактичну поведінку коду, включно з відомими відповідями 500.
+  contact:
+    name: Ant228920
+    url: https://github.com/Ant228920/LearningEC
+servers:
+  - url: http://localhost:8000
+    description: Локальний запуск через docker compose
+tags:
+  - name: Currency
+    description: Курси та конвертація
+  - name: Privacy
+    description: Права суб'єкта даних (GDPR) і згоди
+  - name: Demo
+    description: Демонстраційні маршрути
+paths:
+  /api/v1/tasks/api/currencies:
+    get:
+      tags: [Currency]
+      operationId: listCurrencies
+      summary: Перелік валют у базі
+      description: >-
+        Повертає валюти з таблиці currencies, відсортовані за кодом.
+        Масив порожній, доки синхронізація з НБУ не наповнила базу.
+      responses:
+        "200":
+          description: Список валют
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Currency"
+              example:
+                - {code: USD, name: Долар США, symbol: $, rate: 41.25}
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/tasks/api/convert:
+    get:
+      tags: [Currency]
+      operationId: convertCurrency
+      summary: Конвертація суми між валютами
+      description: >-
+        Обчислює крос-курс from/to. Якщо валюти немає в базі, курс береться у зовнішнього
+        провайдера, а при його недоступності з запасної таблиці (system_status = degraded_fallback).
+      parameters:
+        - name: amount
+          in: query
+          required: true
+          description: Сума для конвертації, більша за нуль
+          schema: {type: number, minimum: 0, exclusiveMinimum: true}
+          example: 100
+        - name: from_currency
+          in: query
+          required: true
+          description: Код вихідної валюти (3 символи, регістр не важливий)
+          schema: {type: string, minLength: 3, maxLength: 3}
+          example: USD
+        - name: to_currency
+          in: query
+          required: true
+          description: Код цільової валюти (3 символи)
+          schema: {type: string, minLength: 3, maxLength: 3}
+          example: EUR
+      responses:
+        "200":
+          description: Результат конвертації
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConvertResult"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/users/{user_id}/personal-data:
+    get:
+      tags: [Privacy]
+      operationId: exportPersonalData
+      summary: Експорт персональних даних
+      description: Право доступу (GDPR, ст. 15). user_id має збігатися із заголовком X-User-Id.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/ActorId"
+      responses:
+        "200":
+          description: Експорт даних суб'єкта
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataExport"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/users/{user_id}/anonymize:
+    post:
+      tags: [Privacy]
+      operationId: anonymizeUser
+      summary: Анонімізація користувача
+      description: Право на забуття. Незворотна операція; повторний виклик повертає успіх (ідемпотентність).
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/ActorId"
+      responses:
+        "200":
+          description: Дані анонімізовано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnonymizeResult"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/users/{user_id}/consents/grant:
+    post:
+      tags: [Privacy]
+      operationId: grantConsent
+      summary: Надати згоду
+      description: Створює або оновлює згоду. Для неіснуючого користувача зараз повертає 500 (відомий дефект).
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/ActorId"
+      requestBody:
+        $ref: "#/components/requestBodies/ConsentUpdate"
+      responses:
+        "200":
+          description: Згоду надано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentActionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/users/{user_id}/consents/revoke:
+    post:
+      tags: [Privacy]
+      operationId: revokeConsent
+      summary: Відкликати згоду
+      description: Відкликає згоду. Для неіснуючого користувача зараз повертає 500 (відомий дефект).
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/ActorId"
+      requestBody:
+        $ref: "#/components/requestBodies/ConsentUpdate"
+      responses:
+        "200":
+          description: Згоду відкликано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentActionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/users/{user_id}/actions/send-marketing:
+    post:
+      tags: [Privacy]
+      operationId: sendMarketing
+      summary: Маркетингова дія з перевіркою згоди
+      description: Policy Gate дозволяє дію лише за активної згоди MARKETING_EMAIL. Лист не надсилається насправді.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/ActorId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarketingCampaign"
+      responses:
+        "200":
+          description: Дію дозволено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketingResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/auth/test-login-log:
+    post:
+      tags: [Demo]
+      operationId: demoLoginLog
+      summary: Демонстрація маскування логів
+      description: Приймає довільний JSON-об'єкт і пише поля email, phone, token у лог із маскуванням.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+            example: {email: user@example.com, phone: "+380501234567", token: abc123}
+      responses:
+        "200":
+          description: Запис у лог зроблено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusOk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: Ідентифікатор суб'єкта даних
+      schema: {type: integer}
+      example: 1
+    ActorId:
+      name: X-User-Id
+      in: header
+      required: true
+      description: ID користувача, що виконує дію (без автентифікації)
+      schema: {type: integer}
+      example: 1
+  requestBodies:
+    ConsentUpdate:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ConsentUpdate"
+  responses:
+    BadRequest:
+      description: Тіло запиту неможливо розібрати
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: {detail: There was an error parsing the body}
+    Forbidden:
+      description: Дія заборонена (чужий user_id або немає згоди)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: {detail: "Access denied: Cannot manage consent for another user."}
+    NotFound:
+      description: Користувача не знайдено
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: {detail: User not found.}
+    ValidationError:
+      description: Помилка валідації запиту
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            detail:
+              - {type: greater_than, loc: [query, amount], msg: Input should be greater than 0}
+    InternalError:
+      description: Внутрішня помилка сервера
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: {detail: Internal Server Error}
+  schemas:
+    Error:
+      type: object
+      description: >-
+        Спільний формат помилок. detail є рядком (403, 404, 500)
+        або списком порушень валідації (422).
+      required: [detail]
+      properties:
+        detail:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                $ref: "#/components/schemas/ValidationIssue"
+      example: {detail: User not found.}
+    ValidationIssue:
+      type: object
+      required: [type, loc, msg]
+      properties:
+        type: {type: string}
+        loc:
+          type: array
+          items:
+            oneOf:
+              - type: string
+              - type: integer
+        msg: {type: string}
+        input:
+          description: Значення, що не пройшло перевірку
+        ctx: {type: object}
+      example: {type: missing, loc: [header, x-user-id], msg: Field required}
+    Currency:
+      type: object
+      required: [code, name, symbol, rate]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        symbol: {type: string, nullable: true}
+        rate: {type: number, description: Гривень за одиницю валюти}
+      example: {code: USD, name: Долар США, symbol: $, rate: 41.25}
+    ConvertResult:
+      type: object
+      required: [from_currency, to_currency, amount, converted_amount, cross_rate, system_status]
+      properties:
+        from_currency: {type: string}
+        to_currency: {type: string}
+        amount: {type: number}
+        converted_amount: {type: number}
+        cross_rate: {type: number}
+        system_status:
+          type: string
+          enum: [healthy, degraded_fallback]
+      example:
+        from_currency: USD
+        to_currency: EUR
+        amount: 100
+        converted_amount: 108.7
+        cross_rate: 1.087
+        system_status: degraded_fallback
+    PersonalDataExport:
+      type: object
+      required: [export_metadata, subject_id, profile, activity_history, consents]
+      properties:
+        export_metadata:
+          type: object
+          additionalProperties: {type: string}
+        subject_id: {type: integer}
+        profile:
+          $ref: "#/components/schemas/UserProfile"
+        activity_history:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserActivity"
+        consents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Consent"
+      example:
+        export_metadata: {schema_version: "1.0", exported_at: "2026-11-28T20:00:00+00:00", legal_basis: GDPR Article 15 (Right of Access)}
+        subject_id: 1
+        profile: {user_id: 1, email: test@example.com, username: test, phone: null}
+        activity_history: []
+        consents: []
+    UserProfile:
+      type: object
+      required: [user_id, email, username]
+      properties:
+        user_id: {type: integer}
+        email: {type: string}
+        username: {type: string}
+        phone: {type: string, nullable: true}
+      example: {user_id: 1, email: test@example.com, username: test, phone: null}
+    UserActivity:
+      type: object
+      required: [action, timestamp]
+      properties:
+        action: {type: string}
+        timestamp: {type: string, description: ISO 8601 без часового поясу}
+        details: {type: object, additionalProperties: true}
+      example: {action: login, timestamp: "2026-11-28T20:00:00", details: {ip: 0.0.0.0}}
+    Consent:
+      type: object
+      required: [purpose, is_granted, policy_version, updated_at]
+      properties:
+        purpose: {type: string}
+        is_granted: {type: boolean}
+        policy_version: {type: string}
+        updated_at: {type: string, description: ISO 8601 без часового поясу}
+      example: {purpose: MARKETING_EMAIL, is_granted: true, policy_version: v1.0, updated_at: "2026-11-28T20:00:00"}
+    AnonymizeResult:
+      type: object
+      required: [status, message, user_id, anonymized_at]
+      properties:
+        status: {type: string, enum: [success]}
+        message: {type: string}
+        user_id: {type: integer}
+        anonymized_at: {type: string}
+      example: {status: success, message: User personal data has been irreversibly anonymized., user_id: 1, anonymized_at: "2026-11-28T20:00:00+00:00"}
+    ConsentPurpose:
+      type: string
+      enum: [MARKETING_EMAIL, OPTIONAL_ANALYTICS]
+      example: MARKETING_EMAIL
+    ConsentUpdate:
+      type: object
+      required: [purpose]
+      properties:
+        purpose:
+          $ref: "#/components/schemas/ConsentPurpose"
+        policy_version: {type: string, default: v1.0, description: У базі зберігається до 20 символів}
+      example: {purpose: MARKETING_EMAIL, policy_version: v1.0}
+    ConsentActionResult:
+      type: object
+      required: [user_id, purpose, is_granted, policy_version, updated_at]
+      properties:
+        user_id: {type: integer}
+        purpose:
+          $ref: "#/components/schemas/ConsentPurpose"
+        is_granted: {type: boolean}
+        policy_version: {type: string}
+        updated_at: {type: string}
+      example: {user_id: 1, purpose: MARKETING_EMAIL, is_granted: true, policy_version: v1.0, updated_at: "2026-11-28T20:00:00"}
+    MarketingCampaign:
+      type: object
+      required: [campaign_name, message]
+      properties:
+        campaign_name: {type: string}
+        message: {type: string}
+      example: {campaign_name: Autumn Promo, message: Discounts inside}
+    MarketingResult:
+      type: object
+      required: [status, action, campaign]
+      properties:
+        status: {type: string, enum: [ALLOW]}
+        action: {type: string}
+        campaign: {type: string}
+      example: {status: ALLOW, action: Marketing email sent successfully, campaign: Autumn Promo}
+    StatusOk:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ok]}
+      example: {status: ok}

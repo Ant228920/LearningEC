@@ -50,3 +50,8 @@ htmlcov/
 Thumbs.db
 /my_fastapi_app/.env
 .env
+# Documentation as Code
+site/
+sdkclient/
+.obsidian/
+openapitools.json

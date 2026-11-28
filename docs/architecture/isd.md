@@ -1,7 +1,14 @@
+---
+owner: Ant228920
+status: published
+review_date: 2027-02-13
+tags: [architecture, ops]
+---
+
 # ISD — Infrastructure Specification Document
 
 **Система:** Currency Converter API · **Версія:** 1.1 · **Дата:** 2026-11-15 · **Власник:** автор репозиторію
-**Пов'язані документи:** [SDD](sdd.md) · [ADR-0001](architecture/adr/0001-nbu-sync-via-cron-into-postgres.md) · [ADR-0002](architecture/adr/0002-retry-with-static-fallback.md)
+**Пов'язані документи:** [SDD](sdd.md) · [ADR-0001](adr/0001-nbu-sync-via-cron-into-postgres.md) · [ADR-0002](adr/0002-retry-with-static-fallback.md)
 
 Позначки статусу: **[є]** — реалізовано в репозиторії; **[ціль]** — цільова вимога, ще не реалізована.
 
@@ -84,6 +91,7 @@ flowchart LR
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | контейнер `currency_db` | так | `postgres`, `<секрет>`, `currency_converter` |
 | `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_HOST`, `DB_PORT` | `core/config.py` (api, cron) | так | `postgres`, `<секрет>`, `currency_converter`, `currency_db`, `5432` |
 | `UPSTREAM_PROVIDER_URL` | `endpoints/currency.py` | ні, за замовчуванням `http://localhost:9999/api/rate` | `https://provider.example/api/rate` |
+| `CORS_ALLOW_ORIGINS` | `main.py` | ні, за замовчуванням `http://localhost:8001,http://127.0.0.1:8001` | origin сайту документації для «Try it out» |
 | `SONAR_TOKEN` | сервіс `sonar-scanner` | лише для сканування | не зберігається в репозиторії |
 
 Примітка: `UPSTREAM_PROVIDER_URL` відсутня в `.env.example` і не передається в `docker-compose.yml`. Це розбіжність, зафіксована в аудиті ЛР№10 (вердикт «оновити»).
@@ -138,11 +146,22 @@ flowchart LR
 | Цикломатична складність | pre-commit (`check_cc.py`, radon) | CC ≤ 10, інакше коміт заблоковано |
 | Секрети в коді | pre-commit (`gitleaks` v8.18.2) | знайдений секрет блокує коміт |
 | Артефакт звіту | CI, стадія 8 | відсутність звітів завалює збірку |
-| Синхронність документації з кодом | CI, `docs-drift.yml` | маршрути, сервіси й залежності запуску збігаються з SDD/ISD |
+| Синхронність документації з кодом | CI, `docs-drift.yml` | маршрути збігаються з контрактом, сервіси й залежності запуску з ISD |
+| Якість документації | CI, `docs.yml` | markdownlint, Spectral, strict-збірка, contract-тест |
+
+### Конвеєр документації
+
+Файл: `.github/workflows/docs.yml`. Тригери: `push` і `pull_request` у `dev` та `main`, щотижневий розклад і ручний запуск.
+
+| Job | Стадії |
+|---|---|
+| `build` | checkout (повна історія) → Python → залежності з `requirements-docs.txt` → markdownlint → аудит `review_date` → Spectral → `mkdocs build --strict` → артефакт сайту |
+| `contract` | PostgreSQL → запуск API → contract-тест Schemathesis проти `openapi.yaml` |
+| `deploy` | публікація на GitHub Pages; лише `push` у `dev` або `main` після успіху `build` і `contract` |
 
 ### Другий конвеєр: Docs Drift Check
 
-Файл: `.github/workflows/docs-drift.yml`, тригери `push`, `pull_request`, `workflow_dispatch`. Запускає `python tools/doc_drift_check.py` на `ubuntu-latest` (Python 3.12). Це Quality Gate супроводу документації: збірка падає (код 1), якщо маршрут із коду відсутній у `docs/sdd.md`, сервіс із compose не має розділу в цьому файлі або залежності запуску розійшлися з таблицею вище.
+Файл: `.github/workflows/docs-drift.yml`, тригери `push`, `pull_request`, `workflow_dispatch`. Запускає `python tools/doc_drift_check.py` на `ubuntu-latest` (Python 3.12). Це Quality Gate супроводу документації: збірка падає (код 1), якщо маршрут із коду відсутній у контракті `docs/api/openapi.yaml`, сервіс із compose не має розділу в цьому файлі або залежності запуску розійшлися з таблицею вище.
 
 Обмеження, зафіксовані чесно: конвеєр складності лише вимірює метрики, **не запускає тести** і **не розгортає** систему (CD відсутній). Gates складності й gitleaks працюють локально на pre-commit, у CI вони не продубльовані.
 
@@ -179,19 +198,23 @@ flowchart LR
 | **RTO** (допустимий час відновлення) | 1 година | Відновлення з дампу в новий контейнер `postgres:15-alpine` і перезапуск `currency_api` |
 
 **Процедура резервного копіювання (щодоби, після синхронізації о 03:00, наприклад 03:30):**
+
 ```bash
 docker compose exec -T currency_db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" \
   | gzip > backup_$(date +%F).sql.gz
 ```
+
 Зберігати 7 останніх копій поза хостом із базою.
 
 **Відновлення:**
+
 ```bash
 docker compose up -d currency_db
 gunzip -c backup_YYYY-MM-DD.sql.gz | docker compose exec -T currency_db \
   psql -U "$POSTGRES_USER" "$POSTGRES_DB"
 docker compose up -d currency_api currency_cron
 ```
+
 Після відновлення дочекатися найближчої синхронізації або запустити її вручну: `docker compose exec currency_cron python -m scripts.sync_nbu`.
 
 **Відкат релізу:** повернутися на попередній тег/коміт (`git checkout <тег>`), перебудувати образи `docker compose up -d --build`. Оскільки міграцій схеми немає (SDD, розбіжність 5), відкат схеми потребує відновлення з дампу.
@@ -204,3 +227,7 @@ docker compose up -d currency_api currency_cron
 | C9 (NBU Sync Job) | [currency_cron](#currency_cron) |
 | C10 (PostgreSQL) | [currency_db](#currency_db) |
 | C11 (Quality tooling) | [CI/CD-конвейєр](#4-cicd-конвейєр), [sonarqube](#sonarqube) |
+
+## Пов'язані нотатки
+
+[[sdd|SDD]] · [[0001-nbu-sync-via-cron-into-postgres|ADR-0001]] · [[0003-documentation-as-code|ADR-0003]] · [[local-setup|Локальне середовище]] · [[maintenance|Регламент підтримки]]
