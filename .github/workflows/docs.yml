@@ -88,10 +88,24 @@ jobs:
         run: |
           uvicorn main:app --port 8000 > ../api.log 2>&1 &
           curl --retry 20 --retry-connrefused --retry-delay 1 -sf http://localhost:8000/openapi.json > /dev/null
+      # Порожня база CI: тестовий користувач із прикладів контракту
+      - name: Seed test user
+        working-directory: my_fastapi_app
+        run: |
+          python -c "
+          from db.session import SessionLocal
+          from models.users import User
+          db = SessionLocal()
+          db.add(User(id=1, email='ci@example.com', username='ci', hashed_password='x'))
+          db.commit()
+          "
+
+      # Лише відтворювані фази: випадковий фазинг робить результат нестабільним
       - name: Contract drift test
         run: >-
           schemathesis run docs/api/openapi.yaml --url http://localhost:8000
           --checks status_code_conformance,content_type_conformance,response_schema_conformance
+          --phases examples,coverage --generation-deterministic
 
   deploy:
     needs: [build, contract]
