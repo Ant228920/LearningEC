@@ -27,3 +27,5 @@ REST-сервіс на FastAPI, який конвертує валюти за к
 ## Пов'язані нотатки
 
 [[CONTRIBUTING|CONTRIBUTING]] · [[api-overview|API Docs]] · [[sdd|SDD]] · [[isd|ISD]] · [[adr-index|Журнал ADR]]
+
+[Missing page](missing-page.md)
