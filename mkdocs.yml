@@ -45,6 +45,8 @@ nav:
       - Legacy синхронізація НБУ: operations/legacy-nbu-sync.md
       - INC-001: operations/incident-001.md
       - Post-Mortem INC-001: operations/postmortem-001.md
+      - CAPA: operations/capa-001.md
+      - План супроводу: maintenance-plan.md
 
 plugins:
   - search

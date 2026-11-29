@@ -107,7 +107,7 @@ flowchart LR
 | Відкриті порти | 8000, 5424 | — | лише 8000 (або через reverse proxy); 5424 закрито |
 | Логування | консоль + `PIISanitizingFilter` | — | централізоване, з фільтром PII |
 
-Тести в CI зараз не запускаються (розділ 4), тож середовище test існує лише локально.
+У CI (`docs.yml`) запускаються лише тести синхронізації та пов'язаної з нею логіки; повний набір виконується локально.
 
 ## 3. Цільова конфігурація production [ціль]
 
@@ -156,14 +156,14 @@ flowchart LR
 | Job | Стадії |
 |---|---|
 | `build` | checkout (повна історія) → Python → залежності з `requirements-docs.txt` → markdownlint → аудит `review_date` → Spectral → `mkdocs build --strict` → артефакт сайту |
-| `contract` | PostgreSQL → запуск API → contract-тест Schemathesis проти `openapi.yaml` |
+| `contract` | PostgreSQL → запуск API → contract-тест Schemathesis проти `openapi.yaml` → тести синхронізації (`pytest`) |
 | `deploy` | публікація на GitHub Pages; лише `push` у `dev` або `main` після успіху `build` і `contract` |
 
 ### Другий конвеєр: Docs Drift Check
 
 Файл: `.github/workflows/docs-drift.yml`, тригери `push`, `pull_request`, `workflow_dispatch`. Запускає `python tools/doc_drift_check.py` на `ubuntu-latest` (Python 3.12). Це Quality Gate супроводу документації: збірка падає (код 1), якщо маршрут із коду відсутній у контракті `docs/api/openapi.yaml`, сервіс із compose не має розділу в цьому файлі або залежності запуску розійшлися з таблицею вище.
 
-Обмеження, зафіксовані чесно: конвеєр складності лише вимірює метрики, **не запускає тести** і **не розгортає** систему (CD відсутній). Gates складності й gitleaks працюють локально на pre-commit, у CI вони не продубльовані.
+Обмеження, зафіксовані чесно: конвеєр складності лише вимірює метрики й **не запускає тести** (частину тестів запускає `docs.yml`) і **не розгортає** систему (CD відсутній). Gates складності й gitleaks працюють локально на pre-commit, у CI вони не продубльовані.
 
 ## sonarqube
 

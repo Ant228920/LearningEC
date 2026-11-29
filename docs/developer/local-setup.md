@@ -23,7 +23,7 @@ docker compose up --build
 
 API: `http://localhost:8000`. Опис змінних: [ISD](../architecture/isd.md#змінні-середовища).
 
-Ручна синхронізація курсів (зараз падає, див. [відомі дефекти](../architecture/sdd.md#6-відомі-розбіжності-й-технічний-борг)):
+Ручна синхронізація курсів ([RB-001](../runbooks/RB-001.md)):
 
 ```bash
 docker compose exec currency_cron python -m scripts.sync_nbu

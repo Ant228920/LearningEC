@@ -20,6 +20,11 @@ class CurrencyRepository:
 
         on_conflict_stmt = stmt.on_conflict_do_update(
             index_elements=['code'],
+            set_={
+                "name": stmt.excluded.name,
+                "symbol": stmt.excluded.symbol,
+                "rate": stmt.excluded.rate,
+            },
         )
 
         self._db.execute(on_conflict_stmt)
