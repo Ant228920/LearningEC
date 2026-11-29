@@ -36,6 +36,15 @@ nav:
           - ADR-0002: architecture/adr/0002-retry-with-static-fallback.md
           - ADR-0003: architecture/adr/0003-documentation-as-code.md
           - ADR-0004: architecture/adr/0004-api-first-openapi-contract.md
+  - "5. Експлуатація":
+      - RB-001 Курси валют: runbooks/RB-001.md
+      - SLO та бюджет помилок: operations/slo.md
+      - RFC-001: operations/rfc-001.md
+      - CCB: operations/ccb-001.md
+      - Release Checklist: operations/release-checklist.md
+      - Legacy синхронізація НБУ: operations/legacy-nbu-sync.md
+      - INC-001: operations/incident-001.md
+      - Post-Mortem INC-001: operations/postmortem-001.md
 
 plugins:
   - search

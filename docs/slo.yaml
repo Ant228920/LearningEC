@@ -1,0 +1,33 @@
+# Контракт рівня послуг «як код». Пояснення: operations/slo.md
+service: currency-converter-api
+owner: Ant228920
+window_days: 30
+window_minutes: 43200
+data_source: >-
+  Моніторинг не розгорнутий. Фактичних значень за 30 днів немає;
+  цілі визначені як модельні для умовного клієнта.
+indicators:
+  - id: SLI-1
+    name: availability
+    definition: >-
+      Частка запитів GET /api/v1/tasks/api/convert з кодом 2xx серед запитів
+      з кодом 2xx або 5xx за вікно 30 днів (4xx не враховуються).
+    slo_percent: 99.5
+    sla_percent: 99.0
+    error_budget_minutes: 216
+  - id: SLI-2
+    name: latency
+    definition: >-
+      Частка успішних запитів convert, оброблених не довше ніж за 200 мс
+      (вимірювання на боці сервера), за вікно 30 днів.
+    slo_percent: 95.0
+    sla_percent: 90.0
+    error_budget_minutes: 2160
+  - id: SLI-3
+    name: rate_freshness
+    definition: >-
+      Частка хвилин у вікні 30 днів, протягом яких остання успішна
+      синхронізація курсів була не давніше ніж 26 годин тому.
+    slo_percent: 99.0
+    sla_percent: 97.0
+    error_budget_minutes: 432

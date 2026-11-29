@@ -186,38 +186,108 @@ flowchart LR
 | Health endpoint | [ціль] | `GET /health` з перевіркою з'єднання з БД |
 | Сповіщення | [ціль] | алерт, якщо `sync_nbu` повертає код 1 або `system_status = degraded_fallback` понад заданий час |
 
-## 6. Резервне копіювання та відновлення
+## 6. Експлуатаційна документація
 
-**Поточний стан:** автоматичних бекапів немає. Дані зберігаються лише в томі `currency_postgres_data`. Це прогалина, зафіксована в паспорті.
+Операції з курсами: [RB-001](../runbooks/RB-001.md). Усі команди виконуються в `my_fastapi_app/`.
 
-**Цільові значення [ціль]:**
-
-| Показник | Значення | Обґрунтування |
-|---|---|---|
-| **RPO** (допустима втрата даних) | 24 години | Курси відновлюються синхронізацією з НБУ щодоби; єдині незамінні дані — таблиці `users`, `user_activities`, `user_consents` |
-| **RTO** (допустимий час відновлення) | 1 година | Відновлення з дампу в новий контейнер `postgres:15-alpine` і перезапуск `currency_api` |
-
-**Процедура резервного копіювання (щодоби, після синхронізації о 03:00, наприклад 03:30):**
+### Розгортання версії
 
 ```bash
-docker compose exec -T currency_db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" \
-  | gzip > backup_$(date +%F).sql.gz
+git fetch --tags
+git switch --detach <тег>
+docker compose up -d --build
+docker compose ps
+curl "http://localhost:8000/api/v1/tasks/api/convert?amount=100&from_currency=USD&to_currency=UAH"
 ```
 
-Зберігати 7 останніх копій поза хостом із базою.
+Health-перевірка: `currency_db` у стані `healthy`, запит повертає 200, `system_status = healthy`, сума правдоподібна. Окремого `/health` ще немає.
 
-**Відновлення:**
+### Оновлення з міграціями
+
+1. Прочитати `CHANGELOG.md` для цільової версії.
+2. Зробити дамп бази.
+3. Інструмента міграцій немає: `create_all` створює лише відсутні таблиці й **не змінює наявні**. Зміну колонок виконувати окремим SQL-скриптом, перевіреним на копії бази.
+4. Розгорнути версію та виконати health-перевірку.
+5. Відкат: попередній тег; якщо змінювалася схема, відновити дамп.
+
+### Відновлення після відмови
+
+Порядок: спочатку база, потім застосунок, потім синхронізація.
 
 ```bash
 docker compose up -d currency_db
-gunzip -c backup_YYYY-MM-DD.sql.gz | docker compose exec -T currency_db \
-  psql -U "$POSTGRES_USER" "$POSTGRES_DB"
-docker compose up -d currency_api currency_cron
+docker compose ps currency_db          # дочекатися healthy
+docker compose cp ./backup.dump currency_db:/tmp/backup.dump
+docker compose exec currency_db pg_restore -U postgres -d currency_converter --clean --if-exists /tmp/backup.dump
+docker compose up -d currency_api
+docker compose up -d currency_cron
 ```
 
-Після відновлення дочекатися найближчої синхронізації або запустити її вручну: `docker compose exec currency_cron python -m scripts.sync_nbu`.
+Крок `pg_restore` потрібен лише при втраті або пошкодженні даних. Після нього виконати [RB-001](../runbooks/RB-001.md#верифікація).
 
-**Відкат релізу:** повернутися на попередній тег/коміт (`git checkout <тег>`), перебудувати образи `docker compose up -d --build`. Оскільки міграцій схеми немає (SDD, розбіжність 5), відкат схеми потребує відновлення з дампу.
+### Цільові RTO та RPO
+
+| Показник | Ціль | Розрахунок |
+|---|---|---|
+| RTO | 60 хвилин | виявлення до 30 хв + підняття бази та відновлення 15 хв + перевірка 15 хв |
+| RPO | 24 години | повна копія раз на добу, тому втрачається щонайбільше доба змін |
+
+Це **цілі**: моніторингу й автоматичних копій ще немає, тож фактичний RPO зараз не обмежений.
+
+## Політика резервного копіювання
+
+Статус: **цільова**; вручну перевірено лише дамп і відновлення.
+
+| Параметр | Значення |
+|---|---|
+| Обсяг | база `currency_converter`: `users`, `user_activities`, `user_consents`, `currencies` |
+| Тип і розклад | повна щодоби о 03:30 UTC; інкрементні не застосовуються через малий обсяг |
+| Retention | 7 щоденних і 4 щотижневі копії |
+| Шифрування | AES-256 (`gpg --symmetric`), ключ окремо від копій |
+| Правило 3-2-1 | 3 копії: робоча база, дамп на локальному диску, дамп у хмарі; 2 типи носіїв; 1 копія поза майданчиком |
+| Персональні дані | анонімізовані користувачі лишаються в старих копіях до ротації (до 4 тижнів) |
+
+Створення копії:
+
+```bash
+docker compose exec currency_db pg_dump -U postgres -Fc -f /tmp/backup.dump currency_converter
+docker compose cp currency_db:/tmp/backup.dump ./backup.dump
+```
+
+### Restore drill
+
+Раз на місяць і після кожної зміни схеми. Відновлення виконується в окрему базу, робоча не змінюється.
+
+```bash
+docker compose exec currency_db createdb -U postgres restore_drill
+docker compose exec currency_db pg_restore -U postgres -d restore_drill --exit-on-error /tmp/backup.dump
+docker compose exec currency_db psql -U postgres -d restore_drill -c "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM user_consents) AS consents, (SELECT count(*) FROM currencies) AS currencies;"
+docker compose exec currency_db dropdb -U postgres restore_drill
+```
+
+Критерій успіху: `pg_restore` без помилок, кількість рядків збігається з джерелом.
+
+Протокол пробного відновлення на тестовому стенді (тестові дані, без шифрування):
+
+```text
+DATE 2026-11-29, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+17:52:22Z контрольні суми джерела
+users|2|0b34aa8348282e7dab7d65fd079de730
+user_consents|1|97d222df2464945810f8a99a5d4c10eb
+currencies|3|7e5be37e71ee1ae27e37f7b54292662c
+17:52:23Z pg_dump -Fc
+exit=0 size=11610 bytes
+17:52:23Z відновлення у чисту базу restore_drill
+exit=0
+17:52:23Z контрольні суми копії
+users|2|0b34aa8348282e7dab7d65fd079de730
+user_consents|1|97d222df2464945810f8a99a5d4c10eb
+currencies|3|7e5be37e71ee1ae27e37f7b54292662c
+тривалість dump+restore: .195414201 с
+результат: PASS
+```
+
+Час на малій тестовій базі не є оцінкою RTO для реальних обсягів.
 
 ## 7. Відповідність компонентів SDD та ISD
 
@@ -230,4 +300,4 @@ docker compose up -d currency_api currency_cron
 
 ## Пов'язані нотатки
 
-[[sdd|SDD]] · [[0001-nbu-sync-via-cron-into-postgres|ADR-0001]] · [[0003-documentation-as-code|ADR-0003]] · [[local-setup|Локальне середовище]] · [[maintenance|Регламент підтримки]]
+[[sdd|SDD]] · [[0001-nbu-sync-via-cron-into-postgres|ADR-0001]] · [[0003-documentation-as-code|ADR-0003]] · [[local-setup|Локальне середовище]] · [[maintenance|Регламент підтримки]] · [[RB-001|RB-001]] · [[slo|SLO]]
